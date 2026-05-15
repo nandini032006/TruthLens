@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Fake News Detector</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 16px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+    header p {
+      color: #94a3b8;
+      margin-top: 6px;
+      font-size: 0.95rem;
+    }
+
+    .card {
+      background: #1e2130;
+      border: 1px solid #2d3248;
+      border-radius: 12px;
+      padding: 28px;
+      width: 100%;
+      max-width: 700px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 8px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 150px;
+      background: #0f1117;
+      border: 1px solid #2d3248;
+      border-radius: 8px;
+      color: #e2e8f0;
+      font-size: 0.97rem;
+      padding: 12px 14px;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.2s;
+      line-height: 1.6;
+    }
+    textarea:focus { border-color: #4f6ef7; }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    button {
+      padding: 10px 24px;
+      border-radius: 8px;
+      border: none;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    button:active { transform: scale(0.97); }
+
+    #analyzeBtn {
+      background: #4f6ef7;
+      color: #fff;
+      flex: 1;
+    }
+    #analyzeBtn:hover { opacity: 0.88; }
+
+    #clearBtn {
+      background: #2d3248;
+      color: #94a3b8;
+    }
+    #clearBtn:hover { background: #374060; }
+
+    /* ── Result panel ── */
+    #result {
+      margin-top: 24px;
+      display: none;
+    }
+
+    .verdict-bar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 18px 20px;
+      border-radius: 10px;
+      margin-bottom: 18px;
+    }
+    .verdict-bar.real     { background: #0d2b1e; border: 1px solid #22c55e; }
+    .verdict-bar.suspicious { background: #2b1f0a; border: 1px solid #f59e0b; }
+    .verdict-bar.fake     { background: #2b0e0e; border: 1px solid #ef4444; }
+
+    .verdict-label {
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: 1px;
+    }
+    .real     .verdict-label { color: #22c55e; }
+    .suspicious .verdict-label { color: #f59e0b; }
+    .fake     .verdict-label { color: #ef4444; }
+
+    .verdict-icon {
+      font-size: 2rem;
+      line-height: 1;
+    }
+
+    .confidence-wrap {
+      margin-left: auto;
+      text-align: right;
+    }
+    .confidence-value {
+      font-size: 1.6rem;
+      font-weight: 800;
+    }
+    .real .confidence-value     { color: #22c55e; }
+    .suspicious .confidence-value { color: #f59e0b; }
+    .fake .confidence-value     { color: #ef4444; }
+    .confidence-wrap span:last-child {
+      display: block;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    /* Confidence bar */
+    .conf-bar-bg {
+      height: 6px;
+      background: #2d3248;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+    .conf-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.5s ease;
+    }
+    .real .conf-bar-fill     { background: #22c55e; }
+    .suspicious .conf-bar-fill { background: #f59e0b; }
+    .fake .conf-bar-fill     { background: #ef4444; }
+
+    /* Explanation */
+    .section-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #64748b;
+      margin-bottom: 8px;
+    }
+
+    .explanation {
+      background: #0f1117;
+      border: 1px solid #2d3248;
+      border-radius: 8px;
+      padding: 14px 16px;
+      font-size: 0.9rem;
+      line-height: 1.65;
+      color: #cbd5e1;
+      margin-bottom: 16px;
+    }
+
+    /* Triggered signals list */
+    .signals {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .signal-tag {
+      padding: 3px 10px;
+      border-radius: 99px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .signal-tag.strong-fake  { background: #3b0f0f; color: #f87171; border: 1px solid #7f1d1d; }
+    .signal-tag.medium-fake  { background: #2b1900; color: #fb923c; border: 1px solid #7c2d12; }
+    .signal-tag.clickbait    { background: #2b2000; color: #fbbf24; border: 1px solid #78350f; }
+    .signal-tag.real-signal  { background: #0a2018; color: #4ade80; border: 1px solid #14532d; }
+    .signal-tag.neutral      { background: #1a1f2e; color: #94a3b8; border: 1px solid #334155; }
+
+    .no-signals {
+      font-size: 0.85rem;
+      color: #475569;
+      font-style: italic;
+    }
+
+    /* Score breakdown */
+    .score-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      padding: 4px 0;
+      border-bottom: 1px solid #1e2130;
+      color: #94a3b8;
+    }
+    .score-row:last-child { border-bottom: none; }
+    .score-row span:last-child { font-weight: 700; }
+    .score-neg { color: #f87171; }
+    .score-pos { color: #4ade80; }
+
+    .mt16 { margin-top: 16px; }
+
+    @media (max-width: 480px) {
+      .verdict-label { font-size: 1.1rem; }
+      .confidence-value { font-size: 1.2rem; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Fake News Detector</h1>
+  <p>Paste any news headline or article snippet to analyze it.</p>
+</header>
+
+<div class="card">
+  <label for="newsInput">News Text</label>
+  <textarea id="newsInput" placeholder="e.g. Scientists discover water on Mars using new satellite data..."></textarea>
+
+  <div class="actions">
+    <button id="analyzeBtn" onclick="analyze()">Analyze</button>
+    <button id="clearBtn" onclick="clearAll()">Clear</button>
+  </div>
+
+  <div id="result"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  HOW THE SCORING WORKS (simple summary for students)
+//
+//  1. We scan the text for known fake/real phrases.
+//  2. Each phrase adds (fake) or subtracts (credible) points
+//     from a single rawScore number.
+//  3. rawScore is fed into a sigmoid function that maps it
+//     smoothly onto a 0–100 "fake confidence" percentage.
+//  4. Confidence bands decide the final label:
+//       0 – 30%  →  REAL NEWS
+//      31 – 60%  →  SUSPICIOUS
+//      61 – 100% →  FAKE NEWS
+//
+//  Sigmoid formula: 100 / (1 + e^(-(rawScore - 5) / 5))
+//  • rawScore =  0  →  27%  (no signals → lean REAL)
+//  • rawScore =  5  →  50%  (mild signals → SUSPICIOUS)
+//  • rawScore = 10  →  73%  (one strong signal → FAKE)
+//  • rawScore = 20  →  95%  (several signals → strongly FAKE)
+//  • rawScore = -7  →   8%  (credible text → clearly REAL)
+// ═══════════════════════════════════════════════════════════════
+
+
+// ── TIER 1: Strong fake indicators (weight 7–10) ──────────────
+// One of these alone is enough to reach the FAKE zone.
+const STRONG_FAKE = {
+
+  // Lottery / prize / gift scams
+  "you have been selected as the winner": 10,
+  "selected as the winner": 9,
+  "congratulations you have won": 10,
+  "you are the lucky winner": 10,
+  "you have won": 9,
+  "you won": 8,
+  "lucky draw winner": 9,
+  "lottery winner": 9,
+  "government lottery": 8,
+  "winning amount": 8,
+  "claim your prize": 9,
+  "claim your reward": 9,
+  "claim your winning": 9,
+  "claim instantly": 9,
+  "claim now": 7,
+  "click here to claim": 9,
+  "click here immediately": 9,
+  "click here now": 9,
+  "free money": 8,
+  "prize money": 7,
+
+  // Bank / OTP / KYC / phishing scams
+  "share your otp": 10,
+  "send your otp": 10,
+  "enter your otp": 9,
+  "your account has been suspended": 9,
+  "account will be blocked": 9,
+  "bank account blocked": 9,
+  "debit card blocked": 9,
+  "credit card suspended": 9,
+  "atm card blocked": 9,
+  "update your kyc": 9,
+  "kyc update required": 9,
+  "kyc verification pending": 8,
+  "kyc not completed": 8,
+  "verify your account immediately": 10,
+  "click to verify your account": 9,
+  "rbi approved reward": 9,
+  "rbi lottery": 9,
+  "pm relief fund": 8,
+
+  // Miracle cure / health scams
+  "miracle cure": 9,
+  "100% cure": 9,
+  "cure cancer": 9,
+  "cures cancer": 9,
+  "heals all": 9,
+  "heals all diseases": 10,
+  "overnight cure": 8,
+  "instant cure": 8,
+  "secret cure": 9,
+  "guaranteed to cure": 9,
+  "eliminate all diseases": 9,
+
+  // Conspiracy language
+  "they don't want you to know": 10,
+  "what they're hiding": 9,
+  "the truth they hide": 9,
+  "big pharma hiding": 9,
+  "government is hiding": 9,
+  "deep state": 7,
+  "new world order": 8,
+  "illuminati": 7,
+
+  // Extreme / impossible guarantees
+  "100% guaranteed": 7,
+  "guaranteed results": 7,
+  "doctors hate this": 9,
+  "one weird trick": 9,
+  "shocking truth": 7,
+  "banned video": 9,
+  "censored by": 8,
+  "mainstream media won't": 8,
+  "never gets reported": 8,
+  "share before deleted": 8,
+  "share before banned": 8,
+};
+
+
+// ── TIER 2: Medium fake indicators (weight 3–6) ───────────────
+// Two or more of these together push into FAKE.
+const MEDIUM_FAKE = {
+
+  // Urgency / expiry pressure
+  "act now": 4,
+  "limited time": 3,
+  "before it expires": 6,
+  "expires soon": 5,
+  "expiring in": 5,
+  "before time runs out": 5,
+  "don't miss out": 4,
+  "respond immediately": 5,
+  "reply immediately": 5,
+  "forward this": 4,
+
+  // Pseudo-science / health
+  "natural cure": 4,
+  "essential oils cure": 6,
+  "big pharma": 5,
+  "vaccine causes": 5,
+  "5g causes": 6,
+  "microchip vaccine": 8,
+  "vaccines cause autism": 9,
+
+  // Emotional manipulation / conspiracy lite
+  "wake up": 4,
+  "wake up people": 5,
+  "sheeple": 6,
+  "brainwashed": 5,
+  "exposed": 4,
+  "plandemic": 7,
+  "scamdemic": 7,
+  "hoax": 5,
+  "false flag": 6,
+  "crisis actor": 7,
+  "fake pandemic": 8,
+
+  // Vague authority
+  "anonymous sources say": 5,
+  "insiders reveal": 5,
+  "whistleblower reveals": 5,
+  "sources close to": 3,
+  "rumored to": 3,
+};
+
+
+// ── TIER 3: Clickbait / sensational language (weight 1–5) ─────
+// Mild alone; they stack with other signals.
+const CLICKBAIT = {
+  "you won't believe": 4,
+  "mind blowing": 3,
+  "mind-blowing": 3,
+  "jaw dropping": 3,
+  "jaw-dropping": 3,
+  "will leave you speechless": 4,
+  "the internet is going crazy": 4,
+  "what they don't want you to see": 5,
+  "this secret": 4,
+  "breaking news": 2,
+  "urgent": 3,
+  "immediately": 2,
+  "right now": 2,
+  "do not delay": 3,
+  "click now": 5,
+  "tap here": 4,
+  "must watch": 3,
+  "shocking": 3,
+  "unbelievable": 3,
+  "amazing results": 3,
+  "viral": 2,
+};
+
+
+// ── TIER 4: Credibility / real-news signals (weight −2 to −5) ─
+// Subtract from rawScore → pull classification toward REAL.
+const REAL_INDICATORS = {
+  "according to": -3,
+  "researchers found": -4,
+  "study shows": -4,
+  "peer reviewed": -5,
+  "published in": -4,
+  "journal of": -4,
+  "university of": -3,
+  "scientists say": -3,
+  "experts say": -3,
+  "government officials": -2,
+  "police confirmed": -3,
+  "court documents": -4,
+  "official statement": -3,
+  "press conference": -3,
+  "on record": -3,
+  "data shows": -3,
+  "statistics show": -3,
+  "report released": -3,
+  "investigation found": -4,
+  "confirmed by": -3,
+  "verified by": -4,
+  "announced that": -2,
+  "released a statement": -3,
+  "sources confirmed": -2,
+};
+
+
+// ═══════════════════════════════════════════════════════════════
+//  CONFIDENCE FORMULA  (sigmoid)
+//
+//  toConfidence(rawScore) = 100 / (1 + e^(-(rawScore - 5) / 5))
+//
+//  This smoothly maps any rawScore to 1–99%.
+//  Center is at rawScore = 5 (= 50%).
+//  rawScore = 0  →  27%  (no signals found → lean REAL)
+// ═══════════════════════════════════════════════════════════════
+function toConfidence(rawScore) {
+  const x = (rawScore - 5) / 5;
+  return Math.min(99, Math.max(1, Math.round(100 / (1 + Math.exp(-x)))));
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+//  PATTERN RULES — structural red flags in the text itself
+// ═══════════════════════════════════════════════════════════════
+function applyPatternRules(text) {
+  const hits = [];
+
+  // ALL-CAPS words (shouting = sensationalism)
+  const capsWords = text.match(/\b[A-Z]{4,}\b/g) || [];
+  if (capsWords.length >= 3) {
+    hits.push({
+      label: `${capsWords.length} ALL-CAPS words`,
+      score: Math.min(capsWords.length * 2, 10),
+      type: "clickbait",
+    });
+  }
+
+  // Excessive exclamation marks
+  const excl = (text.match(/!/g) || []).length;
+  if (excl >= 2) {
+    hits.push({
+      label: `${excl} exclamation marks`,
+      score: Math.min(excl * 2, 8),
+      type: "medium-fake",
+    });
+  }
+
+  // Extreme certainty: "99%" or "100%"
+  if (/\b(99|100)\s*%/.test(text)) {
+    hits.push({ label: "Extreme certainty claim (99–100%)", score: 6, type: "strong-fake" });
+  }
+
+  // Currency amounts: ₹, $, €, £, ¥ or lakh / crore / million / billion
+  if (/[$₹€£¥][\d,]+/.test(text) || /\b\d[\d,]*\s*(lakh|crore|million|billion)\b/i.test(text)) {
+    hits.push({ label: "Large money / prize amount", score: 6, type: "strong-fake" });
+  }
+
+  // Countdown time pressure: "in 30 minutes", "within 2 hours"
+  if (/\b(in|within)\s+\d+\s*(minute|hour|min|hr)s?\b/i.test(text)) {
+    hits.push({ label: "Countdown time pressure", score: 6, type: "medium-fake" });
+  }
+
+  // Question-bait: "Is this REALLY true?"
+  if (/\b(really|actually|truly)\b.{0,30}\?/i.test(text)) {
+    hits.push({ label: "Question-bait headline", score: 3, type: "clickbait" });
+  }
+
+  return hits;
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+//  EXPLANATION GENERATOR
+//  Produces a human-readable reason for the classification.
+// ═══════════════════════════════════════════════════════════════
+function buildExplanation(cssClass, triggeredSignals, wordCount) {
+  // Edge case: too short to be reliable
+  if (wordCount < 5) {
+    return "The text is too short to analyze reliably. Please provide more context for an accurate result.";
+  }
+
+  const fakeSignals = triggeredSignals
+    .filter(s => s.score > 0)
+    .sort((a, b) => b.score - a.score);
+  const realSignals = triggeredSignals.filter(s => s.score < 0);
+  const top3 = fakeSignals.slice(0, 3).map(s => `"${s.label}"`).join(", ");
+
+  if (cssClass === "real") {
+    if (realSignals.length > 0) {
+      const creds = realSignals.slice(0, 3).map(s => `"${s.label}"`).join(", ");
+      return `Credibility signals found: ${creds}. No significant fake-news indicators detected. Language appears neutral and factual.`;
+    }
+    return "No fake-news indicators found. The text uses plain, neutral language without scam phrases, miracle claims, or conspiracy language.";
+  }
+
+  if (cssClass === "suspicious") {
+    if (fakeSignals.length === 0) {
+      return "Insufficient text to classify confidently. The result defaults to SUSPICIOUS. Add more context for an accurate result.";
+    }
+    return `Suspicious elements detected: ${top3}. The text uses emotional or unverifiable language. Verify with a trusted source before believing or sharing.`;
+  }
+
+  // FAKE — detect the dominant scam/misinformation category
+  const labels = fakeSignals.map(s => s.label.toLowerCase());
+  let scamType = "misinformation";
+
+  if (labels.some(l => /otp|kyc|account|bank|debit|credit|atm|suspend|rbi/.test(l))) {
+    scamType = "bank / OTP / KYC scam";
+  } else if (labels.some(l => /winner|prize|lottery|claim|reward|winning/.test(l))) {
+    scamType = "lottery / prize scam";
+  } else if (labels.some(l => /cure|heal|cancer|disease|medicine|pharma/.test(l))) {
+    scamType = "fake health or miracle cure claim";
+  } else if (labels.some(l => /deep state|illuminati|new world|hiding|plandemic|hoax/.test(l))) {
+    scamType = "conspiracy theory";
+  } else if (labels.some(l => /click|tap|verify|claim now/.test(l))) {
+    scamType = "phishing / click-bait scam";
+  }
+
+  return `This text matches a ${scamType} pattern. Key signals: ${top3}. Do NOT click any links, share personal details, or act on this content.`;
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+//  MAIN ANALYSIS — ties all the above together
+// ═══════════════════════════════════════════════════════════════
+function analyzeText(raw) {
+  const text = raw.trim();
+  if (!text) return null;
+
+  const lower    = text.toLowerCase();
+  const wordCount = text.split(/\s+/).length;
+
+  let rawScore = 0;
+  const triggeredSignals = [];
+
+  // Track per-category totals for the score breakdown panel
+  const catTotals = {
+    "Strong fake": 0,
+    "Medium fake": 0,
+    "Clickbait":   0,
+    "Real / credible": 0,
+    "Pattern rules": 0,
+  };
+
+  // Scan one dictionary, record every match
+  function scan(dict, catKey, tagType) {
+    for (const [phrase, weight] of Object.entries(dict)) {
+      if (lower.includes(phrase)) {
+        rawScore += weight;
+        catTotals[catKey] += weight;
+        triggeredSignals.push({ label: phrase, score: weight, type: tagType });
+      }
+    }
+  }
+
+  scan(STRONG_FAKE,    "Strong fake",      "strong-fake");
+  scan(MEDIUM_FAKE,    "Medium fake",      "medium-fake");
+  scan(CLICKBAIT,      "Clickbait",        "clickbait");
+  scan(REAL_INDICATORS,"Real / credible",  "real-signal");
+
+  // Apply structural pattern rules
+  const patternHits = applyPatternRules(text);
+  for (const h of patternHits) {
+    rawScore += h.score;
+    catTotals["Pattern rules"] += h.score;
+    triggeredSignals.push(h);
+  }
+
+  // Convert rawScore → 0-99% confidence (fake probability)
+  let confidence = toConfidence(rawScore);
+
+  // Very short text: cap to SUSPICIOUS range — we can't be sure either way
+  if (wordCount < 5) {
+    if (confidence > 60) confidence = 55;
+    if (confidence < 25) confidence = 35;
+  }
+
+  // Map confidence bands to verdicts
+  let verdict, cssClass, icon;
+  if (confidence <= 30) {
+    verdict = "REAL NEWS";   cssClass = "real";        icon = "✔";
+  } else if (confidence <= 60) {
+    verdict = "SUSPICIOUS";  cssClass = "suspicious";  icon = "⚠";
+  } else {
+    verdict = "FAKE NEWS";   cssClass = "fake";        icon = "✖";
+  }
+
+  const explanation = buildExplanation(cssClass, triggeredSignals, wordCount);
+
+  // Build breakdown list (only categories with non-zero totals)
+  const breakdown = Object.entries(catTotals)
+    .filter(([, v]) => v !== 0)
+    .map(([label, value]) => ({ label, value }));
+
+  return { verdict, cssClass, icon, confidence, explanation, triggeredSignals, breakdown, rawScore };
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+//  RENDER — builds the result HTML and injects it into the page
+// ═══════════════════════════════════════════════════════════════
+function analyze() {
+  const input    = document.getElementById("newsInput").value;
+  const resultEl = document.getElementById("result");
+
+  if (!input.trim()) {
+    resultEl.style.display = "block";
+    resultEl.innerHTML = `<div class="explanation" style="color:#f87171;margin-bottom:0;">Please enter some text to analyze.</div>`;
+    return;
+  }
+
+  const r = analyzeText(input);
+
+  // Signal tags
+  const signalHtml = r.triggeredSignals.length
+    ? r.triggeredSignals.map(s =>
+        `<span class="signal-tag ${s.type}" title="weight: ${s.score > 0 ? '+' : ''}${s.score}">${s.label}</span>`
+      ).join("")
+    : `<span class="no-signals">No specific signals triggered.</span>`;
+
+  // Score breakdown rows
+  const breakdownHtml = r.breakdown.length
+    ? r.breakdown.map(b => `
+        <div class="score-row">
+          <span>${b.label}</span>
+          <span class="${b.value > 0 ? 'score-neg' : 'score-pos'}">${b.value > 0 ? '+' : ''}${b.value}</span>
+        </div>`).join("")
+    : `<div class="score-row"><span>No signals matched</span><span style="color:#64748b">0</span></div>`;
+
+  resultEl.style.display = "block";
+  resultEl.innerHTML = `
+    <div class="verdict-bar ${r.cssClass}">
+      <span class="verdict-icon">${r.icon}</span>
+      <span class="verdict-label">${r.verdict}</span>
+      <div class="confidence-wrap">
+        <span class="confidence-value">${r.confidence}%</span>
+        <span>fake confidence</span>
+      </div>
+    </div>
+
+    <div class="conf-bar-bg ${r.cssClass}">
+      <div class="conf-bar-fill" style="width: ${r.confidence}%"></div>
+    </div>
+
+    <div class="section-title">Why this classification?</div>
+    <div class="explanation">${r.explanation}</div>
+
+    <div class="section-title mt16">Triggered signals</div>
+    <div class="signals">${signalHtml}</div>
+
+    <div class="section-title mt16">Score breakdown
+      <span style="color:#475569;font-size:0.75rem;"> — raw score: ${r.rawScore}</span>
+    </div>
+    <div style="background:#0f1117;border:1px solid #2d3248;border-radius:8px;padding:10px 14px;">
+      ${breakdownHtml}
+    </div>
+  `;
+}
+
+function clearAll() {
+  document.getElementById("newsInput").value = "";
+  const r = document.getElementById("result");
+  r.style.display = "none";
+  r.innerHTML = "";
+}
+
+// Ctrl + Enter to analyze
+document.getElementById("newsInput").addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.ctrlKey) analyze();
+});
+</script>
+</body>
+</html>
